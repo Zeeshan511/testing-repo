@@ -1,10 +1,10 @@
 import React from 'react';
-import { Briefcase, Plus, LogOut } from 'lucide-react';
+import { Briefcase, Plus, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import './Navbar.css';
 
-export default function Navbar({ onAddApplication }) {
-  const { currentUser, logout } = useAuth();
+export default function Navbar({ onAddApplication, onOpenProfile }) {
+  const { currentUser } = useAuth();
 
   return (
     <nav className="navbar">
@@ -25,8 +25,8 @@ export default function Navbar({ onAddApplication }) {
             <button className="btn-primary" onClick={onAddApplication}>
               <Plus size={18} /> Add Application
             </button>
-            <button className="btn-icon" onClick={logout} title="Logout">
-              <LogOut size={20} />
+            <button className="btn-icon" onClick={onOpenProfile} title="Profile Settings">
+              <User size={20} />
             </button>
           </>
         ) : (

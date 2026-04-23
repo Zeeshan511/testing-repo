@@ -6,8 +6,11 @@ import Navbar from './components/layout/Navbar';
 import Dashboard from './components/dashboard/Dashboard';
 import JobList from './components/jobs/JobList';
 import JobForm from './components/jobs/JobForm';
+import AICareerIntelligence from './components/dashboard/AICareerIntelligence';
 import AIResumeAnalyzer from './components/dashboard/AIResumeAnalyzer';
 import SuccessPredictor from './components/dashboard/SuccessPredictor';
+import Profile from './components/profile/Profile';
+import ResumeStudio from './components/profile/ResumeStudio';
 import { subscribeToJobs, addJob, updateJob, deleteJob, uploadDocument } from './services/db';
 
 function ProtectedRoute({ children }) {
@@ -111,7 +114,7 @@ function MainApp() {
 
     } catch (error) {
       console.error("Error saving job:", error);
-      alert("Failed to save application data.");
+      alert(`Failed to save application data: ${error.message || error}`);
       throw error;
     }
   };
@@ -151,31 +154,44 @@ function MainApp() {
 
   return (
     <div className="app-container">
-      <Navbar onAddApplication={handleAddApplication} />
+      {currentTab === 'profile' ? (
+        <Profile onBack={() => setCurrentTab('overview')} />
+      ) : (
+        <>
+          <Navbar 
+            onAddApplication={handleAddApplication}
+            onOpenProfile={() => setCurrentTab('profile')}
+          />
 
-      <Dashboard
-        jobs={jobs}
-        currentTab={currentTab}
-        setCurrentTab={setCurrentTab}
-      />
+          <Dashboard
+            jobs={jobs}
+            currentTab={currentTab}
+            setCurrentTab={setCurrentTab}
+          />
 
-      {currentTab === 'applications' && (
-        <JobList
-          jobs={jobs}
-          onEdit={handleEditApplication}
-          onDelete={handleDeleteJob}
-          onSaveGlobal={handleSaveGlobalJob}
-          globalSearchTerm={globalSearchTerm}
-          setGlobalSearchTerm={setGlobalSearchTerm}
-        />
-      )}
+          {currentTab === 'applications' && (
+            <JobList
+              jobs={jobs}
+              onEdit={handleEditApplication}
+              onDelete={handleDeleteJob}
+              onSaveGlobal={handleSaveGlobalJob}
+              globalSearchTerm={globalSearchTerm}
+              setGlobalSearchTerm={setGlobalSearchTerm}
+            />
+          )}
 
-      {currentTab === 'ai-analyzer' && (
-        <AIResumeAnalyzer />
-      )}
+          {currentTab === 'ai-analyzer' && (
+            <AICareerIntelligence jobs={jobs} />
+          )}
 
-      {currentTab === 'ai-predictor' && (
-        <SuccessPredictor jobs={jobs} />
+          {currentTab === 'ai-predictor' && (
+            <SuccessPredictor jobs={jobs} />
+          )}
+
+          {currentTab === 'resume-studio' && (
+            <ResumeStudio />
+          )}
+        </>
       )}
 
       <JobForm

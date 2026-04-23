@@ -7,7 +7,9 @@ import {
   onSnapshot,
   query,
   orderBy,
-  Timestamp
+  Timestamp,
+  getDoc,
+  setDoc
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage } from "./firebase";
@@ -63,5 +65,33 @@ export async function deleteJob(userId, jobId) {
   if (!userId || !jobId) throw new Error("User ID and Job ID are required");
   const jobRef = doc(db, "users", userId, "jobs", jobId);
   return await deleteDoc(jobRef);
+}
+
+export async function getUserProfile(userId) {
+  if (!userId) return null;
+  const profileRef = doc(db, "users", userId, "profile", "info");
+  const docSnap = await getDoc(profileRef);
+  if (docSnap.exists()) {
+    return docSnap.data();
+  }
+  return null;
+}
+
+export async function updateUserProfile(userId, profileData) {
+  if (!userId) throw new Error("User ID is required");
+  
+  // Clean undefined data to prevent SDK from crashing
+  const cleanedData = { ...profileData };
+  Object.keys(cleanedData).forEach(key => {
+    if (cleanedData[key] === undefined) {
+      delete cleanedData[key];
+    }
+  });
+
+  const profileRef = doc(db, "users", userId, "profile", "info");
+  return await setDoc(profileRef, {
+    ...cleanedData,
+    updatedAt: Timestamp.now()
+  }, { merge: true });
 }
 

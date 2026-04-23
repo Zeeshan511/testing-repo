@@ -1,19 +1,49 @@
 import React, { useMemo, useState } from 'react';
-import { Briefcase, Users, Trophy, XCircle, BarChart2, List as ListIcon, Brain, AlertCircle, TrendingUp, Target, RefreshCw, CheckCircle, Mail } from 'lucide-react';
+import { Briefcase, Users, Trophy, XCircle, BarChart2, List as ListIcon, Brain, AlertCircle, TrendingUp, Target, RefreshCw, CheckCircle, Mail, FileText } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { useAuth } from '../../context/AuthContext';
 import { processManualEmailText } from '../../services/emailProcessor';
 import { updateJob } from '../../services/db';
+import { syncEmailsWithJobs } from '../../services/gmail';
 import './Dashboard.css';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444']; // Applied, Interviewing, Offer, Rejected
 
 export default function Dashboard({ jobs, currentTab, setCurrentTab }) {
-  const { currentUser } = useAuth();
+  const { currentUser, connectAndGetGmailToken } = useAuth();
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [emailText, setEmailText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [syncNotifications, setSyncNotifications] = useState([]);
+
+  const handleGmailSync = async () => {
+    setIsSyncing(true);
+    setSyncNotifications([]);
+    
+    try {
+      const accessToken = await connectAndGetGmailToken();
+      if (!accessToken) throw new Error('Could not get Gmail access token.');
+      
+      const syncResult = await syncEmailsWithJobs(accessToken, currentUser.uid, jobs);
+      
+      setSyncNotifications([{
+        type: 'success',
+        message: `Scanned recent emails. ${syncResult.updatedCount > 0 ? `Updated ${syncResult.updatedCount} applications!` : 'No new updates found.'}`
+      }]);
+    } catch (error) {
+      if (error.code !== 'auth/popup-closed-by-user') {
+        setSyncNotifications([{
+          type: 'error',
+          message: error.message || 'Failed to sync with Gmail.'
+        }]);
+      }
+    } finally {
+      setIsSyncing(false);
+      setTimeout(() => setSyncNotifications([]), 6000);
+    }
+  };
+
 
   const handleProcessEmail = async () => {
     if (!emailText.trim()) return;
@@ -187,6 +217,35 @@ export default function Dashboard({ jobs, currentTab, setCurrentTab }) {
   };
   const nudges = generateNudges();
 
+  // Smart Reminders Logic
+  const generateReminders = () => {
+    if (jobs.length === 0) return [];
+    
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    const upcoming = jobs
+      .filter(j => j.deadline && j.status !== 'Rejected' && j.status !== 'Offer' && j.status !== 'Accepted')
+      .map(j => {
+        const d = new Date(j.deadline);
+        // Fallback gracefully if parsing fails
+        if (isNaN(d)) return null;
+        return {
+          id: j.id,
+          company: j.company,
+          role: j.role || 'Application',
+          date: d,
+          dateString: d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' })
+        };
+      })
+      .filter(j => j !== null && j.date >= today)
+      .sort((a, b) => a.date - b.date)
+      .slice(0, 3);
+
+    return upcoming;
+  };
+  const reminders = generateReminders();
+
   return (
     <div className="dashboard">
       <div className="tabs">
@@ -197,17 +256,28 @@ export default function Dashboard({ jobs, currentTab, setCurrentTab }) {
           <ListIcon size={18} /> Applications
         </button>
         <button className={`tab ${currentTab === 'ai-analyzer' ? 'active' : ''}`} onClick={() => setCurrentTab('ai-analyzer')}>
-          <Brain size={18} /> AI Analyzer
+          <Brain size={18} /> AI
         </button>
         <button className={`tab ${currentTab === 'ai-predictor' ? 'active' : ''}`} onClick={() => setCurrentTab('ai-predictor')}>
-          <Target size={18} /> Success Predictor
+          <Target size={18} /> Predictor
+        </button>
+        <button className={`tab ${currentTab === 'resume-studio' ? 'active' : ''}`} onClick={() => setCurrentTab('resume-studio')}>
+          <FileText size={18} /> Resume Studio
         </button>
       </div>
 
       {currentTab === 'overview' && (
         <div className="overview-content">
           {/* Sync Header */}
-          <div className="sync-header" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
+          <div className="sync-header" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px', gap: '12px' }}>
+            <button
+              onClick={handleGmailSync}
+              disabled={isSyncing}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 16px', borderRadius: '8px', background: '#ffffff', border: '1px solid #cbd5e1', color: '#475569', cursor: isSyncing ? 'not-allowed' : 'pointer', fontWeight: '500', transition: 'all 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}
+            >
+              <RefreshCw size={18} className={isSyncing ? "spin-animation" : ""} />
+              Sync Gmail
+            </button>
             <button 
               onClick={() => setIsEmailModalOpen(true)} 
               className="btn-primary"
@@ -276,6 +346,40 @@ export default function Dashboard({ jobs, currentTab, setCurrentTab }) {
                   {note.message}
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Smart Reminders Section */}
+          {(reminders.length > 0 || rejected > 0) && (
+            <div className="smart-reminders-section" style={{ marginBottom: '32px', textAlign: 'left' }}>
+              <h3 style={{ fontSize: '1.35rem', fontWeight: 700, color: '#0f172a', marginBottom: '16px' }}>Smart Reminders</h3>
+              
+              {reminders.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
+                  {reminders.map((rem, i) => (
+                    <div key={i} style={{
+                      display: 'flex', alignItems: 'center', backgroundColor: '#f8fafc', 
+                      borderRadius: '16px', padding: '18px 20px', 
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+                    }}>
+                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#6366f1', marginRight: '16px', flexShrink: 0 }}></div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.95rem' }}>Deadline: {rem.role}</div>
+                        <div style={{ color: '#64748b', fontSize: '0.85rem', marginTop: '4px' }}>{rem.company}</div>
+                      </div>
+                      <div style={{ color: '#6366f1', fontWeight: 500, fontSize: '0.9rem' }}>
+                        {rem.dateString}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {rejected > 0 && (
+                 <p style={{ color: '#64748b', fontSize: '0.9rem', margin: 0, textAlign: 'left', paddingLeft: '8px' }}>
+                    You've handled {rejected} rejection{rejected > 1 ? 's' : ''} with grace. Keep going!
+                 </p>
+              )}
             </div>
           )}
 

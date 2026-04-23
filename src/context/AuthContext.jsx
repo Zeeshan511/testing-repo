@@ -7,7 +7,8 @@ import {
   updateProfile,
   sendPasswordResetEmail,
   GoogleAuthProvider,
-  signInWithPopup
+  signInWithPopup,
+  linkWithPopup
 } from "firebase/auth";
 import { auth } from "../services/firebase";
 
@@ -45,6 +46,30 @@ export function AuthProvider({ children }) {
     return signInWithPopup(auth, provider);
   }
 
+  async function connectAndGetGmailToken() {
+    const provider = new GoogleAuthProvider();
+    provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
+    
+    const isGoogleUser = currentUser?.providerData?.some(p => p.providerId === 'google.com');
+    
+    try {
+      let result;
+      if (!isGoogleUser) {
+        result = await linkWithPopup(currentUser, provider);
+      } else {
+        result = await signInWithPopup(auth, provider);
+      }
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      return credential.accessToken;
+    } catch (error) {
+      if (error.code === 'auth/credential-already-in-use') {
+         const result = await signInWithPopup(auth, provider);
+         return GoogleAuthProvider.credentialFromResult(result).accessToken;
+      }
+      throw error;
+    }
+  }
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
@@ -60,7 +85,8 @@ export function AuthProvider({ children }) {
     login,
     logout,
     resetPassword,
-    loginWithGoogle
+    loginWithGoogle,
+    connectAndGetGmailToken
   };
 
   return (
